@@ -2,6 +2,15 @@
 
 Шкарбан Степан М05-601б
 
+## Адаптеры LoRA на GitHub Releases
+
+Ссылки для релиза `v1.0` пока шаблонные. При публикации замените `OWNER/REPO` на владельца и имя репозитория в обеих ссылках.
+
+| Метод | Архив | Куда распаковать |
+|---|---|---|
+| DPO, β = 0.1 | [adapter_dpo.zip](https://github.com/s-shkarban/hw04_dpo_grpo/releases/tag/v1.0/adapter_dpo.zip) | `adapters/dpo/` |
+| GRPO | [adapter_grpo.zip](https://github.com/s-shkarban/hw04_dpo_grpo/releases/tag/v1.0/adapter_grpo.zip) | `adapters/grpo/` |
+
 Проект сравнивает базовую модель и два адаптера на математических задачах GSM8K. Для полного эксперимента выберите один способ запуска — [ноутбук Kaggle](hw4.ipynb) или команды Bash ниже. Для получения ответов с готовым адаптером можно сразу перейти к последнему разделу после установки зависимостей.
 
 ## Что понадобится
@@ -75,12 +84,41 @@ python evaluate.py
 
 После генерации всех трёх файлов повторно запустите `python evaluate.py`. Проверьте, что для DPO и GRPO значение `test_format` не ниже 0.95. Это доля ответов с числом после `####`. Точность измеряется на dev, поскольку тестовые эталоны закрыты.
 
+## Подготовка релиза после обучения
+
+Выполните эту ячейку в Kaggle после обучения обоих основных адаптеров. Она проверит наличие конфигурации и весов и поместит их прямо в корень каждого ZIP-архива.
+
+```python
+from pathlib import Path
+from zipfile import ZipFile
+
+root = Path("/kaggle/working/LLM_HW4")
+for method in ("dpo", "grpo"):
+    folder = root / "adapters" / method
+    files = [folder / "adapter_config.json", folder / "adapter_model.safetensors"]
+    for path in files:
+        if not path.is_file() or not path.stat().st_size:
+            raise FileNotFoundError(f"Файл отсутствует или пуст — {path}")
+    archive = root / f"adapter_{method}.zip"
+    with ZipFile(archive, "w") as output:
+        for path in files:
+            output.write(path, arcname=path.name)
+    print(archive)
+```
+
+Скачайте оба архива из Kaggle. В разделе **Releases** репозитория создайте релиз с тегом `v1.0`, прикрепите оба ZIP-файла без переименования и опубликуйте релиз. Проверьте ссылки в начале README. Адаптер абляции `dpo_ablation` для воспроизведения трёх тестовых файлов не требуется.
+
 ## Предсказания с готовым адаптером
 
-Установите зависимости командой `python -m pip install -r requirements.txt`. Подготовьте входной JSONL с полями `id` и `question`. Для запуска с локальным адаптером используйте команду ниже.
+Скачайте архивы из таблицы в начале README в корень проекта. Поместите `test_inputs.jsonl` в папку `data/`. Для проверки на подмножестве можно указать другой JSONL с полями `id` и `question`. Выполните команды из корня проекта в чистом каталоге без ранее обученных адаптеров.
 
 ```bash
-CUDA_VISIBLE_DEVICES=0 python predict.py --adapter adapters/grpo --input data/test_inputs.jsonl --output predictions.jsonl
+export CUDA_VISIBLE_DEVICES=0
+python -m pip install -r requirements.txt
+python -m zipfile -e adapter_dpo.zip adapters/dpo
+python -m zipfile -e adapter_grpo.zip adapters/grpo
+python predict.py --adapter adapters/dpo --input data/test_inputs.jsonl --output predictions_dpo.jsonl
+python predict.py --adapter adapters/grpo --input data/test_inputs.jsonl --output predictions_grpo.jsonl
 ```
 
 Вместо `adapters/grpo` можно указать путь к DPO-адаптеру, ID адаптера на Hugging Face Hub или `none` для базовой модели. Скрипт выполняет жадную генерацию до 256 новых токенов. Каждая выходная строка содержит `id`, полный текст `text` и извлечённое число `answer`. При отсутствии числа после маркера поле `answer` равно `null`.
